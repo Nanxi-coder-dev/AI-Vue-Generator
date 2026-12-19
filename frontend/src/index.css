@@ -143,27 +143,53 @@ body {
 .workspace-main {
   flex: 1;
   min-width: 0;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .workspace-tabs {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
 
-/* 顶部 Tab：随页面滚动吸顶 */
+/* 顶部 Tab 固定在主区域顶部（主区域不滚动，编辑器/预览各自内部滚动） */
 .workspace-tabs .ant-tabs-nav {
   margin: 0;
   flex-shrink: 0;
   padding: 0 16px;
-  position: sticky;
-  top: 0;
-  z-index: 10;
   background: #fff;
 }
 
-.workspace-tabs .ant-tabs-tabpane {
+/* ===== antd 6 Tabs 结构高度链 =====
+   antd 6 相比 5 改了类名：content-holder→body-holder、面板容器 content→body，
+   且“单个面板”本身改叫 .ant-tabs-content（激活 + -active，隐藏 + -hidden）。
+   1) holder 占满 Tab 栏以下剩余高度，用 flex 列往下传；
+   2) body 是面板容器，撑满 holder；
+   3) 只给“激活面板”设 flex：这样 Monaco 的 height:100% 有参照高度，
+      又不会覆盖 antd 给非激活面板的 display:none（否则两个面板同时显示、预览文字串进编辑器）。 */
+.workspace-tabs .ant-tabs-content-holder,
+.workspace-tabs .ant-tabs-body-holder {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.workspace-tabs .ant-tabs-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.workspace-tabs .ant-tabs-content-active {
+  flex: 1;
   min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .workspace-side {
@@ -177,15 +203,17 @@ body {
 
 /* ============ 实时预览 iframe ============ */
 .preview-frame {
+  flex: 1;
   min-width: 0;
+  min-height: 0;
   width: 100%;
-  min-height: 60vh;
   border: none;
   display: block;
 }
 
 .preview-empty {
-  min-height: 60vh;
+  flex: 1;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -193,7 +221,9 @@ body {
 
 /* ============ 代码展示（编辑区） ============ */
 .code-viewer {
+  flex: 1;
   min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
@@ -218,26 +248,15 @@ body {
   font-size: 12px;
 }
 
-/* 可编辑代码区域（textarea，双向绑定） */
-.code-editor-textarea {
-  width: 100%;
-  min-height: 400px;
-  margin: 0;
-  padding: 16px;
-  background: #1e1e1e;
-  color: #d4d4d4;
-  font-family: Consolas, Monaco, 'Courier New', monospace;
-  font-size: 13px;
-  line-height: 1.5;
-  border: none;
-  outline: none;
-  resize: none;
-  overflow: auto;
-  white-space: pre;
+/* Monaco 编辑器容器：占满剩余空间 */
+.code-editor-monaco {
+  flex: 1;
+  min-height: 0;
 }
 
 .code-viewer-empty {
-  min-height: 300px;
+  flex: 1;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;

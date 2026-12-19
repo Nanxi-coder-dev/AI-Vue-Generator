@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom'
 import { App as AntdApp, ConfigProvider } from 'antd'
 import zhCN from 'antd/locale/zh_CN' // antd 中文语言包
 import App from './App'
+import './monaco'
 import './index.css'
 
 createRoot(document.getElementById('root')!).render(

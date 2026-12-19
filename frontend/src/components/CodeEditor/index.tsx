@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState, type ChangeEvent, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import Editor, { type OnMount } from '@monaco-editor/react'
 import { App, Button, Space } from 'antd'
 import { CheckOutlined, CloseOutlined } from '@ant-design/icons'
 import { useAppStore } from '../../store/useAppStore'
 
+type EditorInstance = Parameters<OnMount>[0]
+
 /**
- * 代码编辑区：双向绑定，支持用户直接修改代码。
+ * 代码编辑区：基于 Monaco Editor，支持语法高亮与双向编辑。
  *
  * - 聚焦即进入「编辑态」，显示保存 / 取消。
  * - 保存：写入 store（纯前端，暂不落库），弹出提交成功。
@@ -14,13 +17,13 @@ export default function CodeEditor() {
   const currentCode = useAppStore((s) => s.currentCode)
   const setCode = useAppStore((s) => s.setCode)
 
-  // 编辑草稿（双向绑定到 textarea）
+  // 编辑草稿（双向绑定到 Monaco）
   const [draft, setDraft] = useState(currentCode)
   // 是否处于编辑态（聚焦即进入）
   const [isEditing, setIsEditing] = useState(false)
   // 是否存在未保存的修改
   const [isDirty, setIsDirty] = useState(false)
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const editorRef = useRef<EditorInstance | null>(null)
 
   const { message, modal } = App.useApp()
 
@@ -30,15 +33,6 @@ export default function CodeEditor() {
     setIsDirty(false)
   }, [currentCode])
 
-  // 让 textarea 高度随内容自动增长，超出后交给主区域滚动
-  useEffect(() => {
-    const el = textareaRef.current
-    if (el) {
-      el.style.height = 'auto'
-      el.style.height = `${el.scrollHeight}px`
-    }
-  }, [draft])
-
   if (!currentCode) {
     return (
       <div className="code-viewer-empty">
@@ -47,10 +41,17 @@ export default function CodeEditor() {
     )
   }
 
-  const handleChange = (e: ChangeEvent<HTMLTextAreaElement>) => {
-    const value = e.target.value
-    setDraft(value)
-    setIsDirty(value !== currentCode)
+  const handleChange = (value?: string) => {
+    const next = value ?? ''
+    setDraft(next)
+    setIsDirty(next !== currentCode)
+  }
+
+  const handleMount: OnMount = (editor) => {
+    editorRef.current = editor
+    // 聚焦即进入编辑态，失焦退出（存在未保存修改时工具栏仍保留）
+    editor.onDidFocusEditorText(() => setIsEditing(true))
+    editor.onDidBlurEditorText(() => setIsEditing(false))
   }
 
   const handleSave = () => {
@@ -61,8 +62,9 @@ export default function CodeEditor() {
   }
 
   const handleCancel = () => {
-    // 先让编辑器失焦，避免 modal 关闭后把焦点还给 textarea 又重新进入编辑态
-    textareaRef.current?.blur()
+    // 先让编辑器失焦，避免 modal 关闭后把焦点还给 Monaco 又重新进入编辑态
+    const active = document.activeElement as HTMLElement | null
+    active?.blur()
     modal.confirm({
       title: '是否确认取消？',
       content: '取消后，未保存的修改将会丢失。',
@@ -75,12 +77,12 @@ export default function CodeEditor() {
       },
       onCancel: () => {
         // 用户选择「继续编辑」，重新聚焦回到编辑态
-        textareaRef.current?.focus()
+        editorRef.current?.focus()
       },
     })
   }
 
-  // 点击按钮时保持 textarea 焦点，避免 blur 先触发导致工具栏消失、点击失效
+  // 点击按钮时保持 Monaco 焦点，避免 blur 先触发导致工具栏消失、点击失效
   const keepFocus = (e: MouseEvent<HTMLElement>) => e.preventDefault()
 
   return (
@@ -111,16 +113,23 @@ export default function CodeEditor() {
           </Space>
         </div>
       )}
-      <textarea
-        ref={textareaRef}
-        className="code-editor-textarea"
-        value={draft}
-        onChange={handleChange}
-        onFocus={() => setIsEditing(true)}
-        onBlur={() => setIsEditing(false)}
-        spellCheck={false}
-        aria-label="代码编辑器"
-      />
+      <div className="code-editor-monaco">
+        <Editor
+          height="100%"
+          language="html"
+          theme="vs-dark"
+          value={draft}
+          onChange={handleChange}
+          onMount={handleMount}
+          options={{
+            minimap: { enabled: false },
+            fontSize: 13,
+            scrollBeyondLastLine: false,
+            automaticLayout: true,
+            wordWrap: 'off',
+          }}
+        />
+      </div>
     </div>
   )
 }
