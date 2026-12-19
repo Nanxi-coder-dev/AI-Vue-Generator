@@ -3,6 +3,7 @@ import Editor, { type OnMount } from '@monaco-editor/react'
 import { App, Button, Space } from 'antd'
 import { CheckOutlined, CloseOutlined } from '@ant-design/icons'
 import { useAppStore } from '../../store/useAppStore'
+import { saveCode } from '../../api/code'
 
 type EditorInstance = Parameters<OnMount>[0]
 
@@ -10,7 +11,7 @@ type EditorInstance = Parameters<OnMount>[0]
  * 代码编辑区：基于 Monaco Editor，支持语法高亮与双向编辑。
  *
  * - 聚焦即进入「编辑态」，显示保存 / 取消。
- * - 保存：写入 store（纯前端，暂不落库），弹出提交成功。
+ * - 保存：把修改后的代码 POST 到后端落库，成功后写入 store（校验后续再做）。
  * - 取消：弹确认框，确认后丢弃本次修改并恢复原代码。
  */
 export default function CodeEditor() {
@@ -23,6 +24,8 @@ export default function CodeEditor() {
   const [isEditing, setIsEditing] = useState(false)
   // 是否存在未保存的修改
   const [isDirty, setIsDirty] = useState(false)
+  // 是否正在提交后端（防重复点击）
+  const [isSaving, setIsSaving] = useState(false)
   const editorRef = useRef<EditorInstance | null>(null)
 
   const { message, modal } = App.useApp()
@@ -54,11 +57,24 @@ export default function CodeEditor() {
     editor.onDidBlurEditorText(() => setIsEditing(false))
   }
 
-  const handleSave = () => {
-    setCode(draft)
-    setIsDirty(false)
-    setIsEditing(false)
-    message.success('提交成功')
+  const handleSave = async () => {
+    if (isSaving) return
+    setIsSaving(true)
+    try {
+      // 把修改后的完整代码打包给后端落库（暂不做校验）
+      await saveCode(draft)
+      setCode(draft)
+      setIsDirty(false)
+      setIsEditing(false)
+      message.success('保存成功')
+    } catch (err) {
+      // 失败时保留草稿与编辑态，方便用户直接重试
+      console.error('[CodeEditor] 保存失败:', err)
+      message.error('保存失败，请稍后重试')
+      editorRef.current?.focus()
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   const handleCancel = () => {
@@ -97,6 +113,8 @@ export default function CodeEditor() {
               type="primary"
               size="small"
               icon={<CheckOutlined />}
+              loading={isSaving}
+              disabled={isSaving}
               onMouseDown={keepFocus}
               onClick={handleSave}
             >

@@ -8,6 +8,7 @@ require('dotenv').config()
 const express = require('express')
 const cors = require('cors')
 const generateRouter = require('./routes/generate')
+const codeRouter = require('./routes/code')
 
 const app = express()
 const PORT = process.env.PORT || 3000
@@ -16,8 +17,9 @@ const PORT = process.env.PORT || 3000
 app.use(cors())          // 允许跨域（供 Vite 前端调用）
 app.use(express.json())  // 解析 JSON 请求体
 
-// 路由挂载：所有 /api 开头的请求交给 generateRouter 处理
+// 路由挂载：所有 /api 开头的请求交给对应路由处理
 app.use('/api', generateRouter)
+app.use('/api', codeRouter)
 
 // 健康检查接口（用于快速确认服务是否存活）
 app.get('/health', (req, res) => res.json({ status: 'ok' }))
