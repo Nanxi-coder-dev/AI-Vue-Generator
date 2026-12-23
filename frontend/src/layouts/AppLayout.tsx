@@ -1,10 +1,11 @@
-import { Avatar, Layout, Menu } from 'antd'
+import { Avatar, Layout, Menu, Splitter } from 'antd'
 import type { MenuProps } from 'antd'
 import { CodeOutlined, GithubOutlined, UserOutlined } from '@ant-design/icons'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import ChatPanel from '../components/ChatPanel'
+import { useAppStore } from '../store/useAppStore'
 
-const { Header, Sider, Content } = Layout
+const { Header } = Layout
 
 const MENU_ITEMS: MenuProps['items'] = [
   { key: 'home', label: '工作台' },
@@ -14,6 +15,9 @@ const MENU_ITEMS: MenuProps['items'] = [
 export default function AppLayout() {
   const navigate = useNavigate()
   const location = useLocation()
+  const chatSize = useAppStore((s) => s.chatSize)
+  const setChatSize = useAppStore((s) => s.setChatSize)
+  const resetChatSize = useAppStore((s) => s.resetChatSize)
 
   // 根据当前路径高亮对应菜单
   const selectedKey = location.pathname === '/history' ? 'history' : 'home'
@@ -50,18 +54,28 @@ export default function AppLayout() {
         </div>
       </Header>
 
-      {/* 主体：左侧 Sider + 右侧 Content（hasSider 保证横向排列） */}
-      <Layout hasSider>
-        {/* 左侧栏：占宽 25%，放置对话面板 */}
-        <Sider width="25%" theme="light" className="app-sider">
+      {/*
+        主体：使用 Antd Splitter 的 lazy 模式。
+        lazy 模式下拖动过程只移动分隔条预览线，两侧面板完全不重排，
+        松手才一次性应用新尺寸，从根本上避免快速拖动导致的白屏。
+      */}
+      <Splitter
+        className="app-splitter"
+        lazy
+        onResize={() => {}}
+        onResizeEnd={(sizes) => {
+          const total = sizes[0] + sizes[1]
+          if (total > 0) setChatSize(`${(sizes[0] / total) * 100}%`)
+        }}
+        onDraggerDoubleClick={resetChatSize}
+      >
+        <Splitter.Panel className="app-sider" size={chatSize} min={260} max="50%">
           <ChatPanel />
-        </Sider>
-
-        {/* 右侧主工作区：占宽 75%，由子路由页面填充 */}
-        <Content className="app-content">
+        </Splitter.Panel>
+        <Splitter.Panel className="app-content" min={480}>
           <Outlet />
-        </Content>
-      </Layout>
+        </Splitter.Panel>
+      </Splitter>
     </Layout>
   )
 }

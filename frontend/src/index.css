@@ -63,15 +63,55 @@ body {
   color: #fff;
 }
 
-/* ============ 布局区域 ============ */
+/* ============ 布局区域（Antd Splitter lazy 模式） ============ */
+.app-splitter {
+  flex: 1;
+  min-height: 0;
+  background: #fff;
+}
+
+.app-splitter .ant-splitter-panel {
+  overflow: hidden;
+}
+
 .app-sider {
-  border-right: 1px solid #f0f0f0;
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
   background: #fff;
 }
 
 .app-content {
+  min-width: 0;
   background: #fff;
   overflow: hidden;
+}
+
+/* 分隔条：细线 + hover/拖动高亮；lazy 拖动时只移动预览线，不重排两侧面板 */
+.app-splitter .ant-splitter-bar-dragger {
+  background: #fafafa;
+  border-right: 1px solid #f0f0f0;
+  border-left: 1px solid #f0f0f0;
+}
+
+.app-splitter .ant-splitter-bar-dragger::before,
+.app-splitter .ant-splitter-bar-dragger::after {
+  display: none;
+}
+
+.app-splitter .ant-splitter-bar-dragger:hover,
+.app-splitter .ant-splitter-bar-dragger-active {
+  background: #e6f4ff;
+  border-color: #1677ff;
+}
+
+.app-splitter .ant-splitter-bar-preview {
+  background: #1677ff;
+}
+
+/* 拖动期间屏蔽 iframe 指针事件，避免预览内容被误选 */
+.app-splitter-mask .preview-frame {
+  pointer-events: none;
 }
 
 /* ============ 左侧对话面板 ============ */
@@ -101,6 +141,7 @@ body {
 }
 
 .chat-msg {
+  flex-shrink: 0;
   display: flex;
   align-items: flex-start;
   gap: 8px;
@@ -110,20 +151,45 @@ body {
   flex-direction: row-reverse;
 }
 
-.chat-bubble {
-  max-width: 80%;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: #f5f5f5;
+/* 头像不参与 flex 压缩，始终按 24×24 原始比例展示（AI 长代码时尤为关键） */
+.chat-msg .ant-avatar {
+  flex-shrink: 0;
+}
+
+/* 消息内容：AI 回答不套气泡框，文字直接渲染 */
+.chat-content {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
   font-size: 14px;
-  line-height: 1.5;
+  line-height: 1.65;
+  color: #1f1f1f;
   white-space: pre-wrap;
   word-break: break-word;
 }
 
-.chat-msg.user .chat-bubble {
+/* 用户发送的消息仍保留气泡框 */
+.chat-msg.user .chat-content {
+  max-width: 80%;
+  padding: 8px 12px;
+  border-radius: 8px;
   background: #1677ff;
   color: #fff;
+}
+
+.chat-content p {
+  margin: 0 0 8px;
+}
+
+.chat-content p:last-child {
+  margin-bottom: 0;
+}
+
+.chat-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #8c8c8c;
 }
 
 .chat-input {
@@ -161,6 +227,89 @@ body {
   flex-shrink: 0;
   padding: 0 16px;
   background: #fff;
+}
+
+/* 两个 Tab 头等宽铺满：nav 占满整行，nav-list 拿走除 extra 按钮外的全部宽度，
+   每个 tab 平分 50%；extra（属性面板开关）保持自然宽度靠右，不参与分配。 */
+.workspace-tabs .ant-tabs-nav-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
+.workspace-tabs .ant-tabs-nav-list {
+  display: flex;
+  width: 100%;
+}
+
+.workspace-tabs .ant-tabs-nav-list > .ant-tabs-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  position: relative;
+}
+
+/* Splitter 松手一次性改宽度时，rc-tabs 的 ResizeObserver 会测到过渡态尺寸，
+   导致其 JS 计算的 ink-bar 宽度与 Tab 实际宽度不一致（对话区拉到半屏时尤其明显）。
+   隐藏 JS 下划线，改用伪元素按激活 Tab 的实际宽度绘制，任何宽度下都严格对齐。 */
+.workspace-tabs .ant-tabs-ink-bar {
+  display: none;
+}
+
+.workspace-tabs .ant-tabs-nav-list > .ant-tabs-tab-active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--ant-tabs-ink-bar-color, #1677ff);
+  pointer-events: none;
+}
+
+/* 图标 + 文案，图标略大并与文字留间距 */
+.workspace-tab-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.workspace-tab-label .anticon {
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+/* 工作区被拖窄时，Tab 文案省略而非相互重叠 */
+.workspace-tabs .ant-tabs-tab-btn {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+/* 代码编辑器 Tab 的「已修改」绿点：currentCode 与 savedCode 不一致时显示。
+   属性面板改值与编辑器输入都走 currentCode，所以两条修改路径都会点亮它。 */
+.workspace-tab-dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #52c41a;
+  box-shadow: 0 0 0 3px rgba(82, 196, 26, 0.14);
+  animation: workspace-tab-dot-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes workspace-tab-dot-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 3px rgba(82, 196, 26, 0.14);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(82, 196, 26, 0.06);
+  }
 }
 
 /* ===== antd 6 Tabs 结构高度链 =====
@@ -202,6 +351,37 @@ body {
 }
 
 /* ============ 实时预览 iframe ============ */
+.preview-panel {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.preview-status {
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #8c8c8c;
+  background: #fafafa;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.preview-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #d9d9d9;
+}
+.preview-status-ok { background: #52c41a; }
+.preview-status-error { background: #ff4d4f; }
+.preview-status-rendering { background: #faad14; }
+
 .preview-frame {
   flex: 1;
   min-width: 0;
@@ -263,17 +443,127 @@ body {
   color: #999;
 }
 
-/* ============ 对话气泡内的代码块 ============ */
-.chat-code {
+/* ============ Markdown 围栏代码块（浅灰背景 + 语法高亮） ============ */
+.chat-code-block {
   margin: 8px 0 0;
-  padding: 8px;
-  max-height: 200px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #f5f5f5;
+  border: 1px solid #e8e8e8;
+}
+
+.chat-code-lang {
+  padding: 5px 12px;
+  font-size: 11px;
+  color: #8c8c8c;
+  background: #ececec;
+  border-bottom: 1px solid #e6e6e6;
+  font-family: Consolas, Monaco, 'Courier New', monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.chat-content pre {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 260px;
   overflow: auto;
-  background: #1e1e1e;
-  color: #d4d4d4;
+  background: #f5f5f5;
+  color: #24292f;
   font-family: Consolas, Monaco, 'Courier New', monospace;
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 1.6;
   white-space: pre;
+  /* 滚动条默认隐藏（滑块透明、预留细槽避免 hover 时布局跳动） */
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.chat-content pre code.hljs {
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+}
+
+.chat-content pre::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.chat-content pre::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.chat-content pre::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 3px;
+  transition: background 0.2s;
+}
+
+/* 鼠标悬停在代码块上（即使用滚动条时）才显示滑块 */
+.chat-code-block:hover pre {
+  scrollbar-color: #bfbfbf transparent;
+}
+
+.chat-code-block:hover pre::-webkit-scrollbar-thumb {
+  background: #bfbfbf;
+}
+
+/* highlight.js 浅色高亮配色（适配灰色背景，GitHub Light 风格） */
+.chat-content .hljs-comment,
+.chat-content .hljs-quote {
+  color: #8c959f;
+  font-style: italic;
+}
+.chat-content .hljs-keyword,
+.chat-content .hljs-selector-tag,
+.chat-content .hljs-literal,
+.chat-content .hljs-doctag {
+  color: #cf222e;
+}
+.chat-content .hljs-string,
+.chat-content .hljs-regexp,
+.chat-content .hljs-addition,
+.chat-content .hljs-template-tag {
+  color: #0a3069;
+}
+.chat-content .hljs-number,
+.chat-content .hljs-symbol,
+.chat-content .hljs-bullet,
+.chat-content .hljs-meta {
+  color: #0550ae;
+}
+.chat-content .hljs-title,
+.chat-content .hljs-title.function_,
+.chat-content .hljs-title.class_,
+.chat-content .hljs-variable.language_ {
+  color: #8250df;
+}
+.chat-content .hljs-tag,
+.chat-content .hljs-name,
+.chat-content .hljs-type,
+.chat-content .hljs-built_in,
+.chat-content .hljs-selector-class,
+.chat-content .hljs-selector-id {
+  color: #116329;
+}
+.chat-content .hljs-attr,
+.chat-content .hljs-attribute,
+.chat-content .hljs-variable,
+.chat-content .hljs-property {
+  color: #0550ae;
+}
+.chat-content .hljs-punctuation,
+.chat-content .hljs-operator {
+  color: #57606a;
+}
+
+.chat-content :not(pre) > code {
+  padding: 1px 5px;
   border-radius: 4px;
+  background: #ececec;
+  color: #c41d7f;
+  font-family: Consolas, Monaco, 'Courier New', monospace;
+  font-size: 12px;
 }
