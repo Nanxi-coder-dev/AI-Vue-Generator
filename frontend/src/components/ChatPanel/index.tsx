@@ -1,11 +1,53 @@
-import { useEffect, useRef, useState } from 'react'
+import { Children, isValidElement, memo, useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { Avatar, Button, Input, Spin, message } from 'antd'
-import { ReloadOutlined, RobotOutlined, SendOutlined, UserOutlined } from '@ant-design/icons'
+import { RobotOutlined, SendOutlined, UndoOutlined, UserOutlined } from '@ant-design/icons'
+import ReactMarkdown from 'react-markdown'
+import hljs from 'highlight.js'
 import axios from 'axios'
 import { useAppStore } from '../../store/useAppStore'
 import { genId } from '../../utils/id'
 import { generateCode } from '../../api/generate'
 import type { Message } from '../../types'
+
+/** 把消息正文与附带代码拼成 Markdown：代码用带语言标记的围栏代码块表示 */
+function toMarkdown(msg: Message): string {
+  if (!msg.code) return msg.content
+  return `${msg.content}\n\n\`\`\`vue\n${msg.code}\n\`\`\``
+}
+
+/** 递归提取 React 节点中的纯文本（围栏代码块的 children 通常是字符串） */
+function extractText(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(extractText).join('')
+  if (isValidElement<{ children?: ReactNode }>(node)) return extractText(node.props.children)
+  return ''
+}
+
+/** 围栏代码块：顶部显示语言标签，正文用 highlight.js 高亮 */
+const markdownComponents = {
+  pre: ({ children }: { children?: ReactNode }) => {
+    const firstChild = Children.toArray(children)[0]
+    const codeProps = isValidElement(firstChild)
+      ? (firstChild.props as { className?: string; children?: ReactNode })
+      : {}
+    const lang = codeProps.className?.replace(/^language-/, '') || 'text'
+    // highlight.js 没有独立的 vue 语法；xml 会对 <script>/<style> 自动启用子语言高亮
+    const hljsLang = lang === 'vue' ? 'xml' : lang
+    const code = extractText(codeProps.children)
+    const highlighted = hljs.getLanguage(hljsLang)
+      ? hljs.highlight(code, { language: hljsLang, ignoreIllegals: true }).value
+      : hljs.highlight(code, { language: 'plaintext' }).value
+    return (
+      <div className="chat-code-block">
+        <div className="chat-code-lang">{lang}</div>
+        <pre>
+          <code className="hljs" dangerouslySetInnerHTML={{ __html: highlighted }} />
+        </pre>
+      </div>
+    )
+  },
+}
 
 /** 从错误对象中提取可读的错误信息（优先取后端返回的 message） */
 function getErrorMessage(err: unknown): string {
@@ -17,15 +59,19 @@ function getErrorMessage(err: unknown): string {
   return ''
 }
 
-export default function ChatPanel() {
+/** Markdown 正文：消息内容不变时跳过重渲染，避免重复执行语法高亮 */
+const MarkdownContent = memo(function MarkdownContent({ markdown }: { markdown: string }) {
+  return <ReactMarkdown components={markdownComponents}>{markdown}</ReactMarkdown>
+})
+
+function ChatPanel() {
   // 从全局 store 中取出状态与 actions
   const messages = useAppStore((s) => s.messages)
   const isLoading = useAppStore((s) => s.isLoading)
   const addMessage = useAppStore((s) => s.addMessage)
   const setLoading = useAppStore((s) => s.setLoading)
-  const setCode = useAppStore((s) => s.setCode)
-  const setSchema = useAppStore((s) => s.setSchema)
-  const resetState = useAppStore((s) => s.resetState)
+  const applyGeneration = useAppStore((s) => s.applyGeneration)
+  const resetChatSize = useAppStore((s) => s.resetChatSize)
 
   const [input, setInput] = useState('')
   const listRef = useRef<HTMLDivElement>(null)
@@ -38,12 +84,6 @@ export default function ChatPanel() {
       el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
     }
   }, [messages, isLoading])
-
-  // 刷新记录：清空对话、代码编辑器、属性面板
-  const handleReset = () => {
-    resetState()
-    setInput('')
-  }
 
   const handleSend = async () => {
     const content = input.trim()
@@ -60,9 +100,8 @@ export default function ChatPanel() {
       const history: Message[] = [...messages, userMsg]
       const { code, schema } = await generateCode(history)
 
-      // 3. 更新当前代码与匹配到的 Schema（右侧编辑区 / 属性面板）
-      setCode(code)
-      setSchema(schema)
+      // 3. 一次性写入代码、Schema 与属性值，并重置保存基线
+      applyGeneration(code, schema)
 
       // 4. 追加助手回复，并把生成的代码附带在消息里，供气泡内展示
       addMessage({
@@ -99,11 +138,11 @@ export default function ChatPanel() {
           <Button
             type="text"
             size="small"
-            icon={<ReloadOutlined />}
-            onClick={handleReset}
-            disabled={isLoading}
+            icon={<UndoOutlined />}
+            onClick={resetChatSize}
+            title="恢复对话区初始宽度（25%）"
           >
-            刷新记录
+            恢复
           </Button>
         </div>
 
@@ -114,19 +153,21 @@ export default function ChatPanel() {
                 size="small"
                 icon={msg.role === 'user' ? <UserOutlined /> : <RobotOutlined />}
               />
-              <div className="chat-bubble">
-                {msg.content}
-                {/* 若消息附带代码，则在气泡内展示代码块 */}
-                {msg.code && <pre className="chat-code">{msg.code}</pre>}
+              <div className="chat-content">
+                {msg.role === 'assistant' ? (
+                  <MarkdownContent markdown={toMarkdown(msg)} />
+                ) : (
+                  msg.content
+                )}
               </div>
             </div>
           ))}
 
-          {/* 加载中提示气泡 */}
+          {/* 加载中提示 */}
           {isLoading && (
             <div className="chat-msg assistant">
               <Avatar size="small" icon={<RobotOutlined />} />
-              <div className="chat-bubble">
+              <div className="chat-content chat-loading">
                 <Spin size="small" /> 正在生成…
               </div>
             </div>
@@ -161,3 +202,5 @@ export default function ChatPanel() {
     </>
   )
 }
+
+export default memo(ChatPanel)

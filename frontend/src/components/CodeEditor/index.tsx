@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useRef, useState, type MouseEvent } from 'react'
 import Editor, { type OnMount } from '@monaco-editor/react'
 import { App, Button, Space } from 'antd'
 import { CheckOutlined, CloseOutlined } from '@ant-design/icons'
@@ -8,33 +8,26 @@ import { saveCode } from '../../api/code'
 type EditorInstance = Parameters<OnMount>[0]
 
 /**
- * 代码编辑区：基于 Monaco Editor，支持语法高亮与双向编辑。
+ * 代码编辑区：基于 Monaco Editor。
  *
- * - 聚焦即进入「编辑态」，显示保存 / 取消。
- * - 保存：把修改后的代码 POST 到后端落库，成功后写入 store（校验后续再做）。
- * - 取消：弹确认框，确认后丢弃本次修改并恢复原代码。
+ * - Monaco 的 value 直接绑定 store.currentCode（唯一真相源），输入实时写入 store，
+ *   属性面板与实时预览随即同步更新。
+ * - 是否「脏」由 currentCode !== savedCode 判定，属性面板改动同样会点亮它。
+ * - 保存：把当前代码 POST 落库，成功后调用 markSaved 更新基线。
+ * - 取消：恢复到上次基线（生成时的代码或上次保存的代码）。
  */
 export default function CodeEditor() {
   const currentCode = useAppStore((s) => s.currentCode)
-  const setCode = useAppStore((s) => s.setCode)
+  const updateCode = useAppStore((s) => s.updateCode)
+  const markSaved = useAppStore((s) => s.markSaved)
+  const restoreSaved = useAppStore((s) => s.restoreSaved)
+  const isDirty = useAppStore((s) => s.currentCode !== s.savedCode)
 
-  // 编辑草稿（双向绑定到 Monaco）
-  const [draft, setDraft] = useState(currentCode)
-  // 是否处于编辑态（聚焦即进入）
   const [isEditing, setIsEditing] = useState(false)
-  // 是否存在未保存的修改
-  const [isDirty, setIsDirty] = useState(false)
-  // 是否正在提交后端（防重复点击）
   const [isSaving, setIsSaving] = useState(false)
   const editorRef = useRef<EditorInstance | null>(null)
 
   const { message, modal } = App.useApp()
-
-  // 外部生成的代码变化时，同步到编辑器并退出编辑态
-  useEffect(() => {
-    setDraft(currentCode)
-    setIsDirty(false)
-  }, [currentCode])
 
   if (!currentCode) {
     return (
@@ -42,12 +35,6 @@ export default function CodeEditor() {
         暂无代码，请在左侧输入需求生成组件
       </div>
     )
-  }
-
-  const handleChange = (value?: string) => {
-    const next = value ?? ''
-    setDraft(next)
-    setIsDirty(next !== currentCode)
   }
 
   const handleMount: OnMount = (editor) => {
@@ -61,14 +48,12 @@ export default function CodeEditor() {
     if (isSaving) return
     setIsSaving(true)
     try {
-      // 把修改后的完整代码打包给后端落库（暂不做校验）
-      await saveCode(draft)
-      setCode(draft)
-      setIsDirty(false)
+      // 统一落库入口：编辑器输入和属性面板改动都走这里
+      await saveCode(currentCode)
+      markSaved()
       setIsEditing(false)
       message.success('保存成功')
     } catch (err) {
-      // 失败时保留草稿与编辑态，方便用户直接重试
       console.error('[CodeEditor] 保存失败:', err)
       message.error('保存失败，请稍后重试')
       editorRef.current?.focus()
@@ -83,16 +68,14 @@ export default function CodeEditor() {
     active?.blur()
     modal.confirm({
       title: '是否确认取消？',
-      content: '取消后，未保存的修改将会丢失。',
+      content: '取消后，编辑器输入与属性面板的未保存修改都会丢失。',
       okText: '确认取消',
       cancelText: '继续编辑',
       onOk: () => {
-        setDraft(currentCode)
-        setIsDirty(false)
+        restoreSaved()
         setIsEditing(false)
       },
       onCancel: () => {
-        // 用户选择「继续编辑」，重新聚焦回到编辑态
         editorRef.current?.focus()
       },
     })
@@ -136,8 +119,8 @@ export default function CodeEditor() {
           height="100%"
           language="html"
           theme="vs-dark"
-          value={draft}
-          onChange={handleChange}
+          value={currentCode}
+          onChange={(value) => updateCode(value ?? '')}
           onMount={handleMount}
           options={{
             minimap: { enabled: false },

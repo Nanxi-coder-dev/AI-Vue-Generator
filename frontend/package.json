@@ -14,9 +14,13 @@
     "@monaco-editor/react": "^4.7.0",
     "antd": "^6.6.8",
     "axios": "^1.21.0",
+    "highlight.js": "^11.13.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
     "react-router-dom": "^7.18.5",
+    "vue": "^3.5.48",
+    "vue3-sfc-loader": "^0.9.5",
     "zustand": "^5.1.0"
   },
   "devDependencies": {
