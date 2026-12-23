@@ -4,6 +4,7 @@
  */
 
 const axios = require('axios')
+const { normalizeGeneratedCode } = require('./codeFixer')
 
 // 从环境变量读取配置（dotenv 已在 server.js 中加载）
 const API_KEY = process.env.QWEN_API_KEY
@@ -37,6 +38,11 @@ function buildSystemPrompt(schema) {
     '3. 使用原生 HTML + CSS 实现样式，不依赖任何第三方 UI 库。',
     '4. 代码可直接在浏览器中运行，不要包含任何解释性文字。',
     '5. 将生成的代码包裹在 markdown 代码块中，语言标记为 vue，方便程序提取。',
+    '6. Vue 3 语法硬约束：禁止使用 withDefaults(defineProps({...}), {...})。',
+    '   defineProps({...}) 是运行时声明，每个 prop 直接在对象里写 default 即可。',
+    '   只有类型式声明 defineProps<{...}>() 才可搭配 withDefaults，本系统不使用类型式写法。',
+    '   正确示例：const props = defineProps({ type: { type: String, default: "primary" } })',
+    '7. 代码必须能被 vue3-sfc-loader 在浏览器中直接编译，不要使用实验性或废弃语法。',
   ].join('\n')
 }
 
@@ -88,7 +94,9 @@ async function generateCode(messages, schema) {
 
   // DashScope 原生接口的返回层级：data.output.choices[0].message.content
   const content = data?.output?.choices?.[0]?.message?.content ?? ''
-  return extractCode(content)
+  // 兜底：即使模型忽略了 Prompt 约束，也把非法 withDefaults 写法规范化，
+  // 保证进入实时预览的代码能被 vue3-sfc-loader 编译。
+  return normalizeGeneratedCode(extractCode(content))
 }
 
 module.exports = { generateCode, buildSystemPrompt, extractCode }
